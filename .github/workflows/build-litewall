@@ -1,0 +1,50 @@
+name: build-litewall
+on:
+  workflow_dispatch:
+    inputs:
+      app_name:
+        description: "Nama aplikasi"
+        default: "Litewall"
+      app_id:
+        description: "applicationId (huruf kecil, contoh com.litewall.app)"
+        default: "com.litewall.app"
+      build_type:
+        description: "debug | release"
+        default: "debug"
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+
+      - name: Jenama semula (nama + applicationId sahaja)
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+          APP_ID: ${{ inputs.app_id }}
+        run: |
+          cd V2rayNG/app
+          # applicationId dalam build.gradle / build.gradle.kts
+          for f in build.gradle build.gradle.kts; do
+            [ -f "$f" ] && sed -i -E "s#(applicationId[ =]+)\"[^\"]+\"#\1\"$APP_ID\"#" "$f"
+          done
+          # nama aplikasi dalam semua strings.xml
+          find src -name strings.xml -exec sed -i -E \
+            "s#(<string name=\"app_name\"[^>]*>)[^<]*(</string>)#\1$APP_NAME\2#" {} +
+          echo "--- semakan ---"
+          grep -n "applicationId" build.gradle* || true
+          grep -rn 'name="app_name"' src --include=strings.xml | head
+
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build
+        working-directory: V2rayNG
+        run: |
+          chmod +x gradlew
+          if [ "${{ inputs.build_type }}" = "release" ]; then ./gradlew assembleRelease; else ./gradlew assembleDebug; fi
+      - uses: actions/upload-artifact@v5
+        with:
+          name: litewall-apk
+          path: V2rayNG/app/build/outputs/apk/**/*.apk
+          
