@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v5
         with: { submodules: recursive }
       - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: "17" }
+        with: { distribution: temurin, java-version: "21" }
 
       - name: Jenama semula (nama + applicationId sahaja)
         env:
@@ -26,11 +26,9 @@ jobs:
           APP_ID: ${{ inputs.app_id }}
         run: |
           cd V2rayNG/app
-          # applicationId dalam build.gradle / build.gradle.kts
           for f in build.gradle build.gradle.kts; do
             [ -f "$f" ] && sed -i -E "s#(applicationId[ =]+)\"[^\"]+\"#\1\"$APP_ID\"#" "$f"
           done
-          # nama aplikasi dalam semua strings.xml
           find src -name strings.xml -exec sed -i -E \
             "s#(<string name=\"app_name\"[^>]*>)[^<]*(</string>)#\1$APP_NAME\2#" {} +
           echo "--- semakan ---"
@@ -41,10 +39,25 @@ jobs:
       - name: Build
         working-directory: V2rayNG
         run: |
+          set -o pipefail
           chmod +x gradlew
-          if [ "${{ inputs.build_type }}" = "release" ]; then ./gradlew assembleRelease; else ./gradlew assembleDebug; fi
+          if [ "${{ inputs.build_type }}" = "release" ]; then T=assembleRelease; else T=assembleDebug; fi
+          ./gradlew "$T" --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: RALAT SEBENAR (ringkas)
+        if: failure()
+        run: |
+          echo "===== What went wrong ====="
+          grep -n -A 14 "What went wrong" build.log | head -60 || true
+          echo "===== Baris error / e: ====="
+          grep -nE "^e: |error:|FAILED|Could not|Unsupported|not found" build.log | head -30 || true
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: build-log
+          path: build.log
       - uses: actions/upload-artifact@v5
         with:
           name: litewall-apk
           path: V2rayNG/app/build/outputs/apk/**/*.apk
-          
